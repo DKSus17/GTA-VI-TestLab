@@ -1,10 +1,10 @@
 # Bundled component notices
 
-This document covers the Windows package. The application source, Save Garage notice and upstream acknowledgements accompany the release. The compiled package includes the Save Garage engine and the GarlicTransfer send-back code from that engine. Test Lab builds each catalog from the user's own compatible backup and uses GarlicSaves for key derivation. The upstream captured power-request fixture, fallback SQLite template, standalone PSK client and download worker are omitted. The source listener defaults to loopback for the key relay.
+This document covers the Windows package. The application uses the Save Garage 1.48.0 engine and its vendored GarlicTransfer code for PS5 downloads and restorations. Test Lab uses GarlicSaves for key derivation and uses compatible local backups to prepare restorations. The Save Garage notice and upstream acknowledgements accompany the release.
 
 | Component | Source and terms |
 | --- | --- |
-| Save Garage 1.44.1 and vendored GarlicTransfer | GNU GPL v3 and applicable Save Garage additional terms. See [`LICENSE`](../upstream/LICENSE), [`NOTICE`](../upstream/NOTICE), and [`CREDITS.md`](../upstream/CREDITS.md). |
+| Save Garage 1.48.0 and vendored GarlicTransfer | GNU GPL v3 and applicable Save Garage additional terms. See [`LICENSE`](../upstream/LICENSE), [`NOTICE`](../upstream/NOTICE), and [`CREDITS.md`](../upstream/CREDITS.md). [Upstream release](https://github.com/NotHGM/save-garage/releases/tag/v1.48.0) |
 | CPython 3.13.17 and libffi | [Python Software Foundation and bundled terms](licenses/Python.txt) |
 | Tcl and Tk 8.6.15 | [Tcl license](licenses/Tcl.txt) and [Tk license](licenses/Tk.txt) |
 | OpenSSL 3.5.9 and 4.1.1 | [OpenSSL 3.5.9](licenses/OpenSSL-3.5.9.txt) and [OpenSSL 4.1.1](licenses/OpenSSL-4.1.1.txt) |

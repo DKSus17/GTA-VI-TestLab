@@ -1,108 +1,73 @@
 # GTA VI Test Lab
 
-GTA VI Test Lab is a standalone Windows application for testing Grand Theft Auto VI story-mode saves on PlayStation 5. Open a decrypted save, inspect its owned vehicles, prepare a verified copy, or build an encrypted restoration for your own console using Save Garage and GarlicSaves.
+A portable Windows application for working with Grand Theft Auto VI story-mode saves from PlayStation 5. Download a fresh backup, manage vehicles in Garage Studio, or prepare a verified same-account restoration. Test Lab uses the Save Garage 1.48.0 engine.
 
-Created and maintained by **DKSuspect**. The desktop interface, integration, and documentation were developed with AI assistance. [GitHub profile](https://github.com/DKSus17)
+[Download for Windows x64](https://github.com/DKSus17/GTA-VI-TestLab/releases/tag/v1.2.1) · [Setup and user guide](docs/USER-GUIDE.md) · [Changelog](CHANGELOG.md)
 
-GTA VI Test Lab is an independent, modified version of Save Garage. It is intended exclusively for story mode and is unaffiliated with Rockstar Games, Take-Two Interactive, Sony, and NotHGM.
+## What you can do
 
-[Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)](https://github.com/NotHGM/save-garage)
+| Feature | What it does |
+| --- | --- |
+| **Open Save** | Inspect a decrypted `SARCxxxx` manual save or `memory.dat` autosave, including vehicle models, plates and locations where available. |
+| **Download from PS5** | Fetch a fresh story backup, verify the transfer manifest and open a decrypted slot. The picker lists slots by known save time and shows their SHA-256 digests. |
+| **Garage Studio** | Browse owned vehicles and standard garage spots. Queue additions, removals and replacements, then preview and export the changes with an original backup and a validation report. |
+| **Prepare Copy** | Check a decrypted save against a compatible local backup and produce a working copy with a SHA-256 digest. |
+| **Send to PS5** | Prepare a same-account restoration, preserve the original player profile and settings, and verify the encrypted playable images before transfer. |
 
-## Features
+## Install
 
-- Open a decrypted `SARCxxxx` manual save or `memory.dat` autosave. Choose a folder to list supported saves and refresh it as files change.
-- Inspect owned vehicles, plates, preset IDs and locations when those fields are available in the save.
-- Use **Prepare Copy** to validate a decrypted working copy against a compatible local backup. The output includes a JSON validation report and a SHA-256 digest of the prepared story payload.
-- Use **Send to PS5** to prepare a same-account restoration. Test Lab retains the original player profile and settings, then encrypts and reopens the playable images to verify their contents before offering the package to the console.
-- Watch file confirmations and review the transfer log. Original Save Garage backups are read as templates and remain available for recovery.
-
-## Screenshot
-
-The vehicle table shows a synthetic example save.
-
-![GTA VI Test Lab main window on Windows 11](docs/screenshots/main.jpg)
-
-## Requirements
-
-- Windows 11 on x64. Install the Microsoft Visual C++ x64 Redistributable if it is missing. [Microsoft runtime download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
-- A decrypted GTA VI story save named `SARC` followed by four digits or `memory.dat`.
-- For **Prepare Copy** or **Send to PS5**, an original compatible GTA VI download in the local history of Save Garage Desktop. The integration uses the Save Garage 1.44.1 layout. [Save Garage v1.44.1](https://github.com/NotHGM/save-garage/releases/tag/v1.44.1)
-- For **Send to PS5**, a PS5 and Windows PC on the same local network, a pairing for the console's current firmware, and internet access to GarlicSaves. Sign in with your own GarlicSaves account in Save Garage on the same Windows account. [Save Garage setup guide](https://savegarage.dev/guides/how-to-use)
-- The transfer backup must contain the player profile, settings, and native autosave. Sending a manual save also requires a compatible native manual slot.
-
-## Installation
-
-1. Download `GTA-VI-TestLab-v1.0.0-windows-x64.zip` and `SHA256SUMS.txt` from the v1.0.0 release. [GitHub Releases](https://github.com/DKSus17/GTA-VI-TestLab/releases)
-2. Verify the archive in PowerShell. Its `Hash` must match the entry in `SHA256SUMS.txt`, ignoring letter case.
+1. Download `GTA-VI-TestLab-v1.2.1-windows-x64.zip` and `SHA256SUMS.txt` from the [v1.2.1 release](https://github.com/DKSus17/GTA-VI-TestLab/releases/tag/v1.2.1).
+2. In PowerShell, compare the archive's SHA-256 with the entry in the manifest.
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\GTA-VI-TestLab-v1.0.0-windows-x64.zip
+   Get-FileHash .\GTA-VI-TestLab-v1.2.1-windows-x64.zip -Algorithm SHA256
    Get-Content .\SHA256SUMS.txt
    ```
 
-3. Extract the archive and run `GTA-VI-TestLab.exe`. Keep the `_internal` folder beside the executable. The portable download uses an unsigned executable and includes its Python runtime.
+3. Extract the entire ZIP and run `GTA-VI-TestLab.exe`. Keep `_internal` beside it. The unsigned portable build includes Python.
 
-## Usage
+Use Windows 11 x64 with the Microsoft Visual C++ x64 Redistributable. Garage Studio needs a supported decrypted story save. PS5 transfers require both devices on the same local network and a GarlicSaves sign-in through Save Garage Desktop under the same Windows account. [Microsoft runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) · [Save Garage setup](https://savegarage.dev/guides/how-to-use)
 
-1. Make a manual save in GTA VI and verify that the game has created an autosave. In Save Garage Desktop, sign in to GarlicSaves, pair with your PS5, and download an original backup for your user. Keep a recoverable original before making any change to the console. [Save Garage backup walkthrough](https://savegarage.dev/guides/how-to-use)
-2. In Test Lab, choose **Open Save** and select the decrypted experimental `SARCxxxx` or `memory.dat` file. Use **Choose Folder** and **Refresh** to browse a local collection. Inspect the vehicle table before preparing or sending the save.
-3. For an offline verification, select **Prepare Copy**. Find the copy and `validation.json` in the output folder reported in the log under `%LOCALAPPDATA%\SaveGarageTestLab\prepared`.
-4. To transfer, close any active transfer in Save Garage or GarlicTransfer and select **Send to PS5**. Test Lab finds a compatible backup and checks the encrypted images. A selected manual save is written into a compatible manual slot and the native autosave. An autosave selection supplies the autosave as the only playable slot. Both packages retain the original player profile and settings. The normal PS5 transfer workflow requires a destination free of GTA VI saved data. Follow the upstream removal steps only after you have verified that the original can be restored. [Save Garage send-back instructions](https://savegarage.dev/guides/how-to-use)
-5. When Test Lab is waiting, open **Settings → System → System Software → Data Transfer** on your PS5 and choose **Save Garage**. The console name comes from the reused transfer component. Wait for the console to finish.
-6. Open GTA VI and verify the save in **Continue** or **Load Game**, as applicable. A completed transfer confirms the files the PS5 received. Loading the save in GTA VI is the acceptance check.
+## Screenshots
 
-## Troubleshooting
+Captured from Test Lab using synthetic save data.
 
-| Symptom | What to check |
-| --- | --- |
-| The application does not start | Extract the whole ZIP, confirm the SHA-256, keep `_internal` beside the executable, and check the x64 Visual C++ runtime. |
-| No compatible local backup | Download a fresh, complete original in Save Garage Desktop under the same Windows user. Select the intended PS5 in Save Garage if multiple consoles are saved. Use the same game title and PS5 save account. |
-| GarlicSaves sign-in, service or rate-limit error | Renew your sign-in in Save Garage, check internet access and retry after any rate limit ends. Test Lab uses the existing local session when you start a send. |
-| PS5 is missing or stalls before the first file | Confirm both devices are on the same private LAN, check pairing for the current firmware, close concurrent transfer tools, and consult the upstream Windows networking guide for firewall, VPN and IPv6 checks. |
-| GTA VI starts a new game or the experimental save is absent | Treat the restore as unsuccessful. Confirm the backup includes the native autosave, profile and settings, and that the intended PS5 user started the game. Use Save Garage to restore the known-good original if needed. |
-| The slot is too small | Use a smaller compatible decrypted save. Sending a manual save also uses the native autosave and must meet its size limit. |
+![Main window showing the vehicle table and PS5 transfer controls](docs/screenshots/main.jpg)
 
-[Save Garage transfer network guide](https://github.com/NotHGM/save-garage/blob/v1.44.1/docs/transfer-network.md)
+![Garage Studio showing vehicles and available spots](docs/screenshots/garage-my.jpg)
 
-## FAQ
+![Vehicle Catalog showing stock vehicles and garage spot controls](docs/screenshots/garage-catalog.jpg)
 
-**Does Test Lab edit vehicles or create saves?** It reads the inventory from an existing, decrypted story-mode save and prepares it for testing. Create edits in a compatible tool before opening them here.
+![Garage Studio Standout Collection tab](docs/screenshots/garage-standout.jpg)
 
-**Can I use it offline?** Opening a decrypted save and preparing a copy run locally. Preparing needs a compatible backup. Sending requires GarlicSaves and the PS5 on your local network.
+![Garage Studio showing queued changes and the preview controls](docs/screenshots/garage-pending.jpg)
 
-**Do I enter my PlayStation Network password?** Use your own GarlicSaves sign-in through Save Garage. Test Lab has no PlayStation Network sign-in screen.
+## Scope
 
-**Can I move a save to a different PS5 user?** This workflow restores to the account associated with the selected local backup and paired console.
+Test Lab supports PS5 story saves and same-account restorations. Garage Studio edits standard garages the save already owns. The Standout Collection tab ships with an empty catalog in this release. Compatibility depends on the game version, console firmware, region, account, save format and network.
 
-**Where are my files?** Backups are read from Save Garage's local history. Test Lab keeps working data, prepared copies and logs under `%LOCALAPPDATA%\SaveGarageTestLab`. Keep these folders private. Logs, reports and screenshots can contain save or network details.
-
-## Known limitations and privacy
-
-- The application targets PS5 story saves. Xbox, PC builds, GTA Online, cross-account transfers and arbitrary encrypted save imports are outside its scope.
-- Compatibility varies with save format, game version, console firmware, region, account, and network. A save that opens in the vehicle viewer can still fail encryption, transfer, or in-game loading.
-- A restoration contains only the selected playable slot or slots, the player profile, and settings. Older playable slots from the original backup stay in the original backup.
-- Test Lab sends save material and account metadata to GarlicSaves for encryption and re-verification. It also uses GarlicSaves for transfer key requests. The prepared package travels to the PS5 over the local network.
-- Test Lab uses the signed-in Save Garage session locally and stores a local pairing for transfer. Set up your own sign-in and pairing on each computer. Keep session, pairing, backup, and prepared-save files out of public reports.
+See the [user guide](docs/USER-GUIDE.md) for pairing, backup locations, restoration requirements, data handling and troubleshooting.
 
 ## Build from source
 
-Use 64-bit Python 3.13 with Tk on Windows. The packaged build uses PyInstaller and keeps its working files under `build` and `dist`.
-
-Use the Test Lab build requirements for this application. They pin a newer `cryptography` wheel than the original Save Garage snapshot.
+Use 64-bit Python 3.13 with Tk on Windows. Install the pinned build dependencies in a virtual environment. The build script packages the application with PyInstaller.
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe -m unittest discover
 .\build.ps1 -Package
 ```
 
-The portable executable is in `dist\GTA-VI-TestLab`, and the ZIP and SHA-256 manifest are in `dist\release`. Add `-DesktopShortcut` to create the local desktop shortcut.
+The app is built under `dist\GTA-VI-TestLab`. Find the ZIP and SHA-256 manifest under `dist\release`. Add `-DesktopShortcut` to create a local shortcut.
 
-## Credits and license
+## Contributors and license
 
-- **DKSuspect** created and maintains GTA VI Test Lab. [GitHub](https://github.com/DKSus17)
-- **NotHGM and Save Garage contributors** provide the save engine and integration. The vendored source is a subset of Save Garage 1.44.1 at `86a3856ab3bdd790a2f59502a2cc3caec14a8ec6`. The bundled transfer code retains the send-back path and omits the upstream standalone download fixtures and static PSK tooling. [Upstream source and release](https://github.com/NotHGM/save-garage/releases/tag/v1.44.1)
-- **earthonion and GarlicTransfer contributors** provide the PS5 Data Transfer implementation used by Save Garage. [GarlicTransfer](https://github.com/earthonion/GarlicTransfer)
-- **GarlicSaves** provides the online save encryption, decryption and transfer key service. [GarlicSaves](https://garlicsaves.com)
+- **DKSuspect** — Creator, project owner and lead maintainer. [GitHub](https://github.com/DKSus17)
+- **OpenAI Codex** — AI-assisted development, debugging, testing and reverse engineering.
+- **ChatGPT** — Software architecture and technical guidance.
+- **Claude Code** — AI-assisted development.
+- **NotHGM and Save Garage contributors** — Original save engine. [Save Garage 1.48.0](https://github.com/NotHGM/save-garage/releases/tag/v1.48.0)
+- **earthonion and GarlicTransfer contributors** — PS5 Data Transfer implementation. [GarlicTransfer](https://github.com/earthonion/GarlicTransfer)
 
-GTA VI Test Lab is distributed under GNU GPL version 3. Save Garage's additional terms and original third-party attributions accompany its code. [License](LICENSE) · [Upstream notice](upstream/NOTICE) · [Upstream credits](upstream/CREDITS.md) · [Bundled component notices](docs/THIRD-PARTY-NOTICES.md) · [Changelog](CHANGELOG.md)
+GTA VI Test Lab is an independent, modified version of Save Garage for story mode and is unaffiliated with Rockstar Games, Take-Two Interactive, Sony and the upstream maintainers. It is distributed under GNU GPL version 3. [Contributors](CONTRIBUTORS.md) · [License](LICENSE) · [Save Garage notice](upstream/NOTICE) · [Save Garage credits](upstream/CREDITS.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md)
