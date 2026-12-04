@@ -9,6 +9,11 @@ This Windows x64 release adds fresh PS5 downloads and Garage Studio to the story
 - **Garage Studio** uses the Save Garage 1.48.0 engine to manage stock vehicles in owned standard garages. Queue additions, removals and replacements, then preview and export to a separate file with a backup and validation report.
 - **Prepare Copy** and **Send to PS5** retain the same-account workflow. Backup selection accounts for slot capacity, and manual saves above the autosave limit can use an appropriately sized manual slot while preserving the original native autosave.
 
+## PS5 validation
+
+- **Download from PS5** passed an end-to-end test on a physical PS5 with this Windows x64 build. The app downloaded the story backup, decrypted two slots and verified the transfer manifest.
+- **Send to PS5** is pending physical validation with this public build.
+
 ## Installation
 
 1. Download `GTA-VI-TestLab-v1.2.1-windows-x64.zip` and `SHA256SUMS.txt`.
