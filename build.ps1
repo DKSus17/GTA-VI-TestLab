@@ -34,9 +34,9 @@ VSVersionInfo(
 
 & $Python -m PyInstaller $entry --name $name --windowed --onedir --noconfirm --clean --noupx `
     --version-file $versionFile --distpath "$project/dist" --workpath "$build/work" --specpath $build `
-    --paths "$upstream/engine" --paths "$upstream/vendor" `
+    --paths "$upstream/engine" --paths "$upstream/engine/workers" --paths "$upstream/vendor" `
     --hidden-import poc.dt_discovery --hidden-import poc.dt_local_saves --hidden-import poc.dt_metadata `
-    --hidden-import poc.dt_source
+    --hidden-import poc.dt_source --hidden-import poc.dt_pair --hidden-import dl_worker
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
 
 # Windows supplies these through Microsoft's Visual C++ Redistributable.
@@ -48,7 +48,7 @@ $notices = Join-Path $app 'upstream'
 New-Item -ItemType Directory -Force -Path "$notices/vendor" | Out-Null
 Copy-Item -LiteralPath "$upstream/LICENSE", "$upstream/NOTICE", "$upstream/CREDITS.md" -Destination $notices
 Copy-Item -LiteralPath "$upstream/vendor/README.md" -Destination "$notices/vendor"
-Copy-Item -LiteralPath "$project/LICENSE", "$project/README.md", "$project/CHANGELOG.md", "$project/docs" `
+Copy-Item -LiteralPath "$project/LICENSE", "$project/README.md", "$project/CHANGELOG.md", "$project/CONTRIBUTORS.md", "$project/docs" `
     -Destination $app -Recurse
 
 if ($Package) {

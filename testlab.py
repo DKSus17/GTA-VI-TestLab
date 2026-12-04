@@ -2,6 +2,7 @@
 """Windows desktop client for GTA VI story-mode save testing."""
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -10,21 +11,24 @@ import runpy
 import sys
 import time
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
 import lab
+import downloadlab
+import garageui
+import theme
 
 
 TITLE = 'GTA VI Test Lab'
-VERSION = '1.0.0'
+VERSION = '1.2.1'
 AUTHOR = 'DKSuspect'
 GITHUB = 'https://github.com/DKSus17'
 UPSTREAM_URL = 'https://github.com/NotHGM/save-garage'
 ATTRIBUTION = f'Based on Save Garage by NotHGM ({UPSTREAM_URL})'
 PREFERENCES = lab.DATA / 'save-folder.txt'
-WORKERS = {'poc.dt_discovery', 'poc.dt_local_saves', 'poc.dt_metadata', 'poc.dt_source'}
-BG, SURFACE, FG, MUTED, ACCENT = '#12151c', '#1d222d', '#eff1f6', '#a8b1c2', '#8ee2bb'
+WORKERS = {'poc.dt_discovery', 'poc.dt_local_saves', 'poc.dt_metadata', 'poc.dt_source', 'poc.dt_pair', 'dl_worker'}
+BG, SURFACE, FG, MUTED, ACCENT = theme.BG, theme.SURFACE, theme.FG, theme.MUTED, theme.ACCENT
 STAGES = {
     'starting': 'Starting', 'discovering': 'Looking for the PS5 associated with the backup',
     'recover_check': 'Validating the save and slot',
@@ -34,15 +38,35 @@ STAGES = {
     'waiting_console': 'On your PS5, open Data Transfer and select Save Garage',
     'console_connected': 'PS5 connected', 'transferring': 'Transferring',
     'waiting_receipts': 'Waiting for PS5 file confirmations', 'uploaded': 'Transfer completed',
+    'download_discovery': 'Looking for your PS5',
+    'pair_waiting_console': 'Open Data Transfer on your PS5 and select Save Garage Pairing',
+    'pair_reading': 'Reading the PS5 pairing', 'paired': 'PS5 paired',
+    'connecting': 'Connecting to the PS5', 'need_power': 'Briefly press the PS5 power button, then release when it beeps',
+    'reading_list': 'Reading saved data from the PS5', 'choose_account': 'Choose a PS5 account',
+    'downloading': 'Downloading from the PS5', 'decrypting': 'Decrypting story slots with GarlicSaves',
+    'key_retry': 'Waiting to retry the transfer key request', 'key_rate_wait': 'Waiting for the GarlicSaves rate limit',
+    'download_verifying': 'Verifying the original PS5 files', 'download_ready': 'PS5 download ready',
 }
 ERRORS = {
     'not_signed_in': 'Sign in to GarlicSaves in Save Garage and try again.',
     'garlic_key_disabled': 'Renew your GarlicSaves sign-in in Save Garage and try again.',
+    'key_disabled': 'Renew your GarlicSaves sign-in in Save Garage and try again.',
     'garlic_unavailable': 'GarlicSaves is temporarily unavailable.',
     'garlic_unreachable': 'Could not connect to GarlicSaves.',
     'garlic_rate_limited': 'GarlicSaves is rate limiting requests. Wait before trying again.',
     'file_access': 'A required local file could not be read or written. Check the log.',
     'port_in_use': 'Close any active Save Garage or GarlicTransfer transfer and try again.',
+    'not_paired': 'Pair this PS5 for its current firmware and try again.',
+    'pair_failed': 'Pairing failed or timed out. Check PS5 Data Transfer and try again.',
+    'console_timeout': 'The PS5 stopped responding. Check the console and local network, then retry.',
+    'power_timeout': 'The PS5 power confirmation timed out. Start the download again.',
+    'key_timeout': 'GarlicSaves timed out while providing the transfer keys. Try again.',
+    'key_rate_limited': 'GarlicSaves is rate limiting key requests. Wait before trying again.',
+    'no_gta_save': 'The PS5 returned no GTA VI save for that account.',
+    'no_story_slot': 'The download contains no GTA VI story slot.',
+    'console_rejected': 'The PS5 rejected Data Transfer. Check the pairing and the transfer log.',
+    'decrypt_bad': 'The original PS5 files were kept, but the decrypted slots could not be read.',
+    'save_layout_changed': 'The original PS5 files were kept. Their story slot layout is unsupported.',
 }
 UPLOAD_HINTS = {
     'upload_no_files_yet': 'The PS5 disconnected before accepting any files. Check its GTA VI saves and select Save Garage again.',
@@ -79,32 +103,15 @@ class Window:
         except (OSError, UnicodeError):
             pass
         self.job = None
+        self.account_picker = None
+        self.download_result = None
         self.log_rows = []
         root.title(TITLE)
         root.configure(background=BG)
         root.geometry('1000x720')
         root.minsize(790, 650)
         root.protocol('WM_DELETE_WINDOW', self.close)
-        style = ttk.Style(root)
-        style.theme_use('clam')
-        style.configure('.', background=BG, foreground=FG, fieldbackground=SURFACE,
-                        font=('Segoe UI', 10), bordercolor='#343d4d', lightcolor=SURFACE, darkcolor=SURFACE)
-        style.configure('TButton', background=SURFACE, padding=(12, 8))
-        style.map('TButton', background=[('active', '#313b4b')], foreground=[('disabled', MUTED)])
-        style.configure('Primary.TButton', background=ACCENT, foreground=BG, font=('Segoe UI Semibold', 10))
-        style.map('Primary.TButton', background=[('disabled', SURFACE), ('active', '#aff1d2')],
-                  foreground=[('disabled', MUTED), ('active', BG)])
-        style.configure('Treeview', background=SURFACE, fieldbackground=SURFACE, rowheight=27, borderwidth=0)
-        style.map('Treeview', background=[('selected', '#344451')])
-        style.configure('Treeview.Heading', background=BG, foreground=MUTED, relief='flat')
-        style.configure('Vertical.TScrollbar', background=SURFACE, troughcolor=BG, arrowcolor=MUTED)
-        style.map('Vertical.TScrollbar', background=[('active', '#313b4b')])
-        style.configure('TCombobox', arrowcolor=MUTED)
-        style.map('TCombobox', fieldbackground=[('readonly', SURFACE)], selectbackground=[('readonly', SURFACE)],
-                  selectforeground=[('readonly', FG)])
-        style.configure('Horizontal.TProgressbar', background=ACCENT, troughcolor=SURFACE, borderwidth=0)
-        root.option_add('*TCombobox*Listbox.background', SURFACE)
-        root.option_add('*TCombobox*Listbox.foreground', FG)
+        theme.apply(root)
 
         page = ttk.Frame(root, padding=24)
         page.pack(fill='both', expand=True)
@@ -114,7 +121,12 @@ class Window:
         header.grid(row=0, column=0, sticky='ew')
         header.columnconfigure(0, weight=1)
         ttk.Label(header, text=TITLE, font=('Segoe UI Semibold', 25)).grid(row=0, column=0, sticky='w')
-        ttk.Button(header, text='About', command=self.about).grid(row=0, column=1, sticky='e')
+        ttk.Button(header, text='Garage Studio', command=self.garage_studio).grid(row=0, column=1, sticky='e')
+        ttk.Button(header, text='About', command=self.about).grid(row=0, column=2, sticky='e', padx=(8, 0))
+        self.download_button = ttk.Button(header, text='Download from PS5', command=self.download)
+        self.download_button.grid(row=0, column=3, padx=(8, 0))
+        self.send_button = ttk.Button(header, text='Send to PS5', command=self.send, style='Primary.TButton')
+        self.send_button.grid(row=0, column=4, padx=(8, 0))
 
         files = ttk.Frame(page)
         files.grid(row=1, column=0, sticky='ew', pady=(18, 8))
@@ -153,10 +165,8 @@ class Window:
         controls.columnconfigure(0, weight=1)
         self.prepare_button = ttk.Button(controls, text='Prepare Copy', command=self.prepare)
         self.prepare_button.grid(row=0, column=1, padx=(8, 0))
-        self.send_button = ttk.Button(controls, text='Send to PS5', command=self.send, style='Primary.TButton')
-        self.send_button.grid(row=0, column=2, padx=(8, 0))
         self.cancel_button = ttk.Button(controls, text='Cancel', command=self.cancel)
-        self.cancel_button.grid(row=0, column=3, padx=(8, 0))
+        self.cancel_button.grid(row=0, column=2, padx=(8, 0))
 
         self.status = ttk.Label(page, text='Ready')
         self.status.grid(row=6, column=0, sticky='w')
@@ -200,6 +210,14 @@ class Window:
             except OSError:
                 self.status.configure(text='The save folder could not be remembered for next time.')
 
+    def garage_studio(self, path=None):
+        garageui.GarageWindow(self.root, on_send=self.send_exported, initial=path or self.source)
+
+    def send_exported(self, path):
+        self.select(path)
+        if self.source:
+            self.send()
+
     def about(self):
         dialog = tk.Toplevel(self.root, background=BG)
         dialog.title(f'About {TITLE}')
@@ -214,7 +232,8 @@ class Window:
         ttk.Label(content, text='Independent, modified version of Save Garage. Story mode only.',
                   foreground=MUTED).pack(anchor='w', pady=(16, 5))
         ttk.Button(content, text=ATTRIBUTION, command=lambda: webbrowser.open(UPSTREAM_URL)).pack(anchor='w')
-        ttk.Label(content, text=f'Save Garage {lab.sg.VERSION} engine · GarlicTransfer by earthonion\n'
+        ttk.Label(content, text=f'Save Garage 1.48.0 Garage engine · GarlicTransfer by earthonion\n'
+                  'PS5 download from Save Garage 1.48.0 · Send-back from 1.44.1.\n'
                   'GarlicSaves provides encryption, verification and transfer keys.\n'
                   'Licensed under GPL v3 with the additional terms in NOTICE.\n'
                   'Unaffiliated with Rockstar Games and Sony.', justify='left').pack(anchor='w', pady=(12, 16))
@@ -258,7 +277,8 @@ class Window:
         self.files.configure(state='readonly' if not self.job else 'disabled')
         for button in (self.browse_button, self.folder_button, self.refresh_button):
             button.configure(state='normal' if not self.job else 'disabled')
-        self.cancel_button.configure(state='normal' if self.job == 'upload' else 'disabled')
+        self.download_button.configure(state='disabled' if self.job else 'normal')
+        self.cancel_button.configure(state='normal' if self.job in ('upload', 'download') else 'disabled')
 
     def start(self, kind, work):
         def guarded():
@@ -281,8 +301,7 @@ class Window:
 
         def work():
             lab.sg.stage('recover_check')
-            template = lab.find_template(source=path)
-            target = template.target_for(path)
+            template, target = lab.find_template(path)
             result = managed_prepare(path, target, template, digest, output)
             lab.sg.log(f'{result["target"]}: {len(result["vehicles"])} vehicles and {result["bytes"]:,} bytes verified.')
             lab.sg.log(f'Decrypted copy: %LOCALAPPDATA%\\SaveGarageTestLab\\prepared\\{output.name}')
@@ -295,10 +314,102 @@ class Window:
 
         def work():
             lab.sg.stage('recover_check')
-            template = lab.find_template(source=path, restoration=True)
-            lab.send(path, template.target_for(path), template, digest)
+            template, target = lab.find_template(path, restoration=True)
+            lab.sg.log(f'Selected backup {template.directory.name} for {lab.sg.inner_name(target)}.')
+            lab.send(path, target, template, digest)
 
         self.start('upload', work)
+
+    def download(self):
+        self.download_result = None
+
+        def work():
+            self.download_result = downloadlab.download()
+
+        self.start('download', work)
+        self.progress.configure(mode='indeterminate')
+        self.progress.start(30)
+
+    def choose_download_account(self, accounts):
+        dialog = self.account_picker = tk.Toplevel(self.root, background=BG)
+        dialog.title('Choose a PS5 account')
+        dialog.transient(self.root)
+        dialog.protocol('WM_DELETE_WINDOW', self.cancel)
+        content = ttk.Frame(dialog, padding=18)
+        content.pack(fill='both', expand=True)
+        picker = ttk.Combobox(content, state='readonly', width=40,
+                              values=[f'{i}. {account["name"]}' for i, account in enumerate(accounts, 1)])
+        picker.pack(fill='x')
+        picker.current(0)
+
+        def select():
+            try:
+                lab.sg.choose_account(accounts[picker.current()]['id'])
+            except lab.sg.Fail:
+                return
+            button.configure(state='disabled')
+
+        button = ttk.Button(content, text='Download saves', command=select, style='Primary.TButton')
+        button.pack(side='right', pady=(10, 0))
+        ttk.Button(content, text='Cancel', command=self.cancel).pack(side='left', pady=(10, 0))
+
+    def show_download(self, session, report):
+        dialog = tk.Toplevel(self.root, background=BG)
+        dialog.title('Downloaded from PS5')
+        dialog.transient(self.root)
+        content = ttk.Frame(dialog, padding=18)
+        content.pack(fill='both', expand=True)
+        content.columnconfigure(1, weight=1)
+        slots = report['slots']
+        latest = slots[0]['savedAt']
+        unique_latest = latest and (len(slots) == 1 or slots[1]['savedAt'] != latest)
+        labels = [f'{slot["file"]}  ·  {format_save_time(slot)}' for slot in slots]
+        if unique_latest:
+            complete = slots[-1]['savedAt'] and not report['skipped']
+            labels[0] += '  ·  Latest' if complete else '  ·  Latest known time'
+
+        ttk.Label(content, text='Slot').grid(row=0, column=0, sticky='w')
+        picker = ttk.Combobox(content, state='readonly', width=68, values=labels)
+        picker.grid(row=0, column=1, sticky='ew', padx=(12, 0))
+        picker.current(0)
+        details = []
+        for row, name in enumerate(('Local save time', 'Size', 'SHA-256', 'Local path'), 1):
+            ttk.Label(content, text=name).grid(row=row, column=0, sticky='w', pady=(6, 0))
+            value = tk.StringVar(dialog)
+            details.append(value)
+            ttk.Entry(content, textvariable=value, state='readonly').grid(
+                row=row, column=1, sticky='ew', padx=(12, 0), pady=(6, 0))
+
+        def selected():
+            return slots[picker.current()]
+
+        def update(_event=None):
+            slot = selected()
+            values = (format_save_time(slot), f'{slot["bytes"]:,} bytes', slot['sha256'], str(session / slot['path']))
+            for variable, value in zip(details, values):
+                variable.set(value)
+
+        def open_folder():
+            try:
+                os.startfile((session / selected()['path']).parent)
+            except OSError:
+                messagebox.showerror('Could not open the folder', 'Check that the downloaded folder still exists.', parent=dialog)
+
+        def open_studio():
+            self.garage_studio(session / selected()['path'])
+            dialog.destroy()
+
+        picker.bind('<<ComboboxSelected>>', update)
+        update()
+        skipped = report['skipped']
+        if skipped:
+            ttk.Label(content, text=f'Originals kept for unreadable slots: {", ".join(skipped)}',
+                      foreground=MUTED, wraplength=565).grid(row=5, columnspan=2, sticky='w', pady=(10, 0))
+        actions = ttk.Frame(content)
+        actions.grid(row=6, columnspan=2, sticky='e', pady=(12, 0))
+        ttk.Button(actions, text='Open Save Folder', command=open_folder).pack(side='left')
+        ttk.Button(actions, text='Open in Garage Studio', command=open_studio,
+                   style='Primary.TButton').pack(side='left', padx=(8, 0))
 
     def cancel(self):
         lab.sg.CANCEL.set()
@@ -334,7 +445,15 @@ class Window:
             phase = STAGES.get(job['stage'], job['stage'] or '')
             progress = job.get('progress') or {}
             files, total = progress.get('files', 0), progress.get('total', 0)
-            self.progress.configure(value=100 * files / total if total else 0)
+            if self.job != 'download':
+                self.progress.configure(value=100 * files / total if total else 0)
+            downloading = self.job == 'download' and job['status'] == 'running'
+            choose_account = downloading and job['stage'] == 'choose_account' and job['accounts']
+            if choose_account and self.account_picker is None and not lab.sg.CANCEL.is_set():
+                self.choose_download_account(job['accounts'])
+            elif not choose_account and self.account_picker is not None:
+                self.account_picker.destroy()
+                self.account_picker = None
             self.show_log([entry['m'] for entry in job['log']])
             if job['status'] == 'error':
                 error = job['error']
@@ -343,12 +462,28 @@ class Window:
                 phase = UPLOAD_HINTS.get(job['hint'], phase)
             if total:
                 phase = f'{phase} · {files}/{total} files'
+            elif self.job == 'download' and files:
+                phase = f'{phase} · {files} files received'
             self.status.configure(text=phase)
             if job['status'] != 'running':
+                if self.job == 'download':
+                    self.progress.stop()
+                    self.progress.configure(mode='determinate', value=0)
                 self.finish_log(self.job, job['status'], job['stage'], self.log_rows)
                 self.job = None
                 self.buttons()
+                if job['status'] == 'done' and self.download_result:
+                    self.progress.configure(value=100)
+                    self.show_download(*self.download_result)
+                    self.download_result = None
         self.root.after(200, self.poll)
+
+
+def format_save_time(slot):
+    saved_at = slot['savedAt']
+    if not saved_at:
+        return 'Unknown save time'
+    return datetime.fromisoformat(saved_at.replace('Z', '+00:00')).astimezone().strftime('%Y-%m-%d %H:%M:%S %z')
 
 
 def main(argv):
@@ -372,6 +507,7 @@ def main(argv):
     parser.add_argument('--prepare', type=Path, help='validate and prepare a decrypted slot offline')
     parser.add_argument('--target', help='target slot, e.g. SARC0002 or memory.dat')
     parser.add_argument('--output', type=Path, help='new output directory for --prepare')
+    parser.add_argument('--garage', type=Path, help='open Garage Studio with this decrypted save')
     args = parser.parse_args(argv)
     if args.prepare:
         if not args.output or args.output.exists():
@@ -380,15 +516,17 @@ def main(argv):
         if args.target and target is None:
             parser.error('unknown target slot')
         try:
-            template = lab.find_template(target, args.prepare)
-            managed_prepare(args.prepare, target or template.target_for(args.prepare), template, None, args.output)
+            template, target = lab.find_template(args.prepare, target)
+            managed_prepare(args.prepare, target, template, None, args.output)
         except (lab.LabError, lab.sg.Fail, ValueError) as exc:
             parser.error(lab.sg.scrub(exc))
         except OSError:
             parser.error('could not read or write a required local file')
         return
     root = tk.Tk()
-    Window(root)
+    window = Window(root)
+    if args.garage:
+        window.garage_studio(args.garage)
     root.mainloop()
 
 

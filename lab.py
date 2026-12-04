@@ -55,14 +55,15 @@ class Template:
                             if p.is_dir() and sg.SLOT_RE.fullmatch(p.name) and not sg.damaged(p.name, p)
                             and (self.directory / 'orig' / p.name).is_file()))
 
-    def target_for(self, source):
-        target = transfer_id(source.name)
-        slots = self.slots
-        if target in slots:
-            return target
-        if target and target != AUTOSAVE:
-            return next((slot for slot in slots if slot != AUTOSAVE), None)
-        return None
+    def limit(self, name):
+        size = (self.directory / 'orig' / name).stat().st_size
+        return min(size, sg.savedit.AUTOSAVE_MAX) if name == AUTOSAVE else size
+
+
+def recovery_targets(target, size):
+    if target == AUTOSAVE or size > sg.savedit.AUTOSAVE_MAX:
+        return (target,)
+    return target, AUTOSAVE
 
 
 def json_file(path):
@@ -152,39 +153,67 @@ def inspect_template(directory, profile):
     return template
 
 
-def find_template(target=None, source=None, restoration=False):
+def find_template(source, target=None, restoration=False):
+    data = read_payload(source)
+    size = len(sg.money.repad(data))
+    preferred = target or transfer_id(source.name)
     profiles = [p for p in (OFFICIAL / 'consoles').glob('*') if p.is_dir() and HOST_ID.fullmatch(p.name)]
     last = OFFICIAL / 'last_console.json'
     if len(profiles) > 1 and last.is_file():
         host_id = json_file(last).get('hostId')
-        profiles = [p for p in profiles if p.name.lower() == str(host_id).lower()]
+        profiles = [p for p in profiles if p.name.lower() == str(host_id).lower()] or profiles
     if len(profiles) > 1:
         raise LabError('Multiple PS5 consoles are saved. Select the intended console in Save Garage and try again.')
     profile = next(iter(profiles), None)
     candidates = []
     if profile:
-        candidates.extend((p, profile) for p in sorted((profile / 'sessions').glob('*'), reverse=True)
-                          if STAMP.fullmatch(p.name))
-    source_account = None
-    if source and (source.parent / 'sce_sys' / 'param.sfo').is_file():
-        source_account = sg.sfo_fields(source.parent / 'sce_sys' / 'param.sfo')['_account']
-    for directory, console in candidates:
+        for root in (profile / 'sessions', DATA / 'consoles' / profile.name / 'templates'):
+            candidates.extend(p for p in sorted(root.glob('*'), reverse=True)
+                              if p.is_dir() and STAMP.fullmatch(p.name))
+    if not candidates:
+        raise LabError('No local GTA VI backups are available for the selected console. Use an original Save Garage backup.')
+    source_sfo = source.parent / 'sce_sys/param.sfo'
+    source_account = sg.sfo_fields(source_sfo)['_account'] if source_sfo.is_file() else None
+    for directory in candidates:
         try:
-            template = inspect_template(directory, console)
-            slot = target or (template.target_for(source) if source else template.slots[0])
-            if slot not in template.slots:
-                continue
-            if restoration and (AUTOSAVE not in template.slots
-                                or not all((directory / 'orig' / name).is_file() for name in PROFILE)):
-                continue
-            if source_account:
-                account = sg.sfo_fields(directory / 'dec' / slot / 'sce_sys' / 'param.sfo')['_account']
-                if account != source_account:
+            template = inspect_template(directory, profile)
+            slots = template.slots
+            names = (preferred,)
+            if target is None and (preferred != AUTOSAVE or size > sg.savedit.AUTOSAVE_MAX):
+                names += tuple(n for n in slots if n not in (preferred, AUTOSAVE))
+            if restoration:
+                if not all((directory / 'orig' / name).is_file() for name in (*PROFILE, AUTOSAVE)):
                     continue
-            return template
-        except (OSError, sqlite3.Error, ValueError, KeyError, LabError, sg.Fail):
+                metadata = directory / 'lib/Transfer-Metadata/metadata.db'
+                account = sg.sfo_account_of(metadata, template.owner)
+                if not account or (source_account and account != source_account):
+                    continue
+            else:
+                account = source_account
+        except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, LabError, sg.Fail):
             continue
-    raise LabError('No compatible local backup was found. Download an original GTA VI backup in Save Garage and try again.')
+        for name in names:
+            targets = recovery_targets(name, size) if restoration else (name,)
+            try:
+                if all(n in slots and size <= template.limit(n)
+                       and slot_matches(template, n, data, account, restoration) for n in targets):
+                    return template, name
+            except (OSError, ValueError, KeyError, struct.error, sg.Fail):
+                continue
+    raise LabError(f'No compatible local backup was found for this {size:,}-byte save. '
+                   'Use an original backup with a matching account and a slot large enough for the save.')
+
+
+def slot_matches(template, name, data, account, restoration):
+    slot = template.directory / 'dec' / name
+    sg.validate_recovery(data, (slot / sg.inner_name(name)).read_bytes())
+    if not account:
+        return True
+    sfo = sg.sfo_fields(slot / 'sce_sys/param.sfo')
+    return sfo['_account'] == account and (not restoration or (
+        sfo.get('TITLE_ID') == template.title and sfo.get('SAVEDATA_DIRECTORY') == name.removeprefix('sdimg_')
+        and not encsave.sce_sys_problem(slot)
+        and encsave.image_size_of(slot) == (template.directory / 'orig' / name).stat().st_size))
 
 
 def prepare(source, target, template, output, expected=None):
@@ -198,12 +227,10 @@ def prepare(source, target, template, output, expected=None):
     reference = (slot / inner).read_bytes()
     sg.validate_recovery(original, reference)
     packed = sg.money.repad(original)
-    limit = (template.directory / 'orig' / target).stat().st_size
-    if target == sg.savedit.AUTOSAVE_FILE:
-        limit = min(limit, sg.savedit.AUTOSAVE_MAX)
+    limit = template.limit(target)
     if len(packed) > limit:
         raise LabError(f'The slot holds {limit:,} bytes. The save requires {len(packed):,} bytes.')
-    inventory = vehicles(packed)
+    inventory = vehicles(original)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.prepare-', dir=output) as temp:
         staged = Path(temp) / target
@@ -220,7 +247,7 @@ def prepare(source, target, template, output, expected=None):
             'template': template.directory.name}
 
 
-def activate_garlic():
+def activate_garlic(action='Send to PS5'):
     """Use the user's current Save Garage sign-in without copying its credentials."""
     try:
         cfg = json_file(OFFICIAL / 'config.json')
@@ -228,7 +255,7 @@ def activate_garlic():
         cfg = {}
     signin = sg.stored_signin(cfg)
     if not signin:
-        raise LabError('Sign in to GarlicSaves in Save Garage on this computer and select Send to PS5 again.')
+        raise LabError(f'Sign in to GarlicSaves in Save Garage on this computer and select {action} again.')
     proxy = cfg.get('proxy')
     if proxy is None:
         proxy = garlic.Garlic.detect_proxy()
@@ -287,7 +314,7 @@ def send(source, target, template, expected):
                 process.wait(timeout=5)
 
 
-def stage_template(template, targets, session):
+def stage_template(template, targets, retained, session):
     """Copy the game's profile, settings and the native templates for the new story slots."""
     source_lib = template.directory / 'lib'
     metadata = session / 'lib/Transfer-Metadata'
@@ -295,7 +322,7 @@ def stage_template(template, targets, session):
     source_metadata = source_lib / 'Transfer-Metadata'
     entry_id = str(template.entry)
     entry = json_file(source_metadata / 'manifest.json')[entry_id]
-    required = set(targets) | set(PROFILE)
+    required = set(targets) | set(retained)
     rows = [row for row in entry['files'] if row['file'] in required]
     names = {row['file'] for row in rows}
     prefix = f'/user/home/{template.owner}/savedata_prospero/{template.title}/'
@@ -353,7 +380,6 @@ def verify_image(image, reference, prepared, account, work):
 
 @contextmanager
 def verified_session(source, target, template, expected):
-    targets = (AUTOSAVE,) if target == AUTOSAVE else (target, AUTOSAVE)
     sessions = sg.console_dir() / 'sessions'
     sessions.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='testlab-', dir=DATA) as scratch:
@@ -361,13 +387,14 @@ def verified_session(source, target, template, expected):
         sg.stage('recover_check')
         prepared = prepare(source, target, template, work / 'prepared', expected)
         payload = prepared['path'].read_bytes()
-        if AUTOSAVE not in template.slots:
-            raise LabError('The backup must include the native autosave slot.')
-        if len(payload) > sg.savedit.AUTOSAVE_MAX:
-            raise LabError('The experimental save exceeds the PS5 autosave size limit.')
+        targets = recovery_targets(target, len(payload))
+        retained = PROFILE if AUTOSAVE in targets else (*PROFILE, AUTOSAVE)
+        if AUTOSAVE in retained:
+            sg.log(f'The save exceeds the autosave limit. Restoring it to {prepared["target"]} '
+                   'with the original autosave. Choose the manual slot in Load Game.')
         with tempfile.TemporaryDirectory(prefix='template-', dir=sessions) as private:
             session = Path(private)
-            stage_template(template, targets, session)
+            stage_template(template, targets, retained, session)
             slots = [sg.read_slot(name, session / 'dec' / name) for name in targets]
             metadata = session / 'lib/Transfer-Metadata/metadata.db'
             account = sg.sfo_account_of(metadata, template.owner)
@@ -393,18 +420,18 @@ def verified_session(source, target, template, expected):
                 rows = manifest.get(str(template.entry), {}).get('files', [])
                 names = {row['file'] for row in rows}
                 if (set(manifest) != {str(template.entry)}
-                        or names != set(targets) | set(PROFILE) or len(names) != len(rows)
+                        or names != set(targets) | set(retained) or len(names) != len(rows)
                         or {p for p in (lib / 'Saves').rglob('*') if p.is_file()} != {images / name for name in names}
                         or not sg.backup_ready(recovered, template.owner, template.title, template.entry)):
                     raise LabError('The restoration package does not match the expected files.')
                 for row in rows:
                     name = row['file']
-                    if name in PROFILE and row['sha256'] != sg.backup_digest(session / 'orig' / name):
-                        raise LabError('The profile or settings changed during preparation.')
+                    if name in retained and row['sha256'] != sg.backup_digest(session / 'orig' / name):
+                        raise LabError('An original image changed during preparation.')
                     sg.log(f'Package: {name} ({row["size"]:,} bytes).')
                 for name in targets:
                     verify_image(images / name, session / 'orig' / name, payload, account, work)
-                sg.log('All playable slots in the package contain the selected experimental save.')
+                sg.log(f'Verified {len(prepared["vehicles"])} vehicles in {", ".join(sg.inner_name(n) for n in targets)}.')
                 yield
             finally:
                 sg.remember_recovery(None)
